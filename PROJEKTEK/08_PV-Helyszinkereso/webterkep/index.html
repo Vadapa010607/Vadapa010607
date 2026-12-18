@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>PV-helyszínek Közép-Magyarországon</title>
+<meta name="claude:search" content="Interaktív térkép és rangsorolt lista 608 napelemre alkalmas helyszínről Közép-Magyarországon: parkolók, bányatavak, hulladéklerakók, barnamezős területek és zajvédő falak. Kategóriára és pontszámra szűrhető, minden helyszínnél becsült teljesítmény, alállomás-távolság és műholdkép-link. Zöld-fehér, műszaki böngésző felület, bal oldalt listával, jobb oldalt vektoros térképpel."/>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet"/>
+<style>
+/* Elrendezés: bal oldalt szűrhető rangsor, jobb oldalt vektoros térkép; telefonon a térkép kerül felülre. */
+:root{
+  --zold:#41b93c; --zold-szoveg:#2b7d28; --erdo:#285039;
+  --szoveg:#1f2a24; --halvany:#5c6660; --vonal:#d9e3dc; --tint:#f2f9ec;
+  --hatter:#ffffff; --felulet:#ffffff; --terep:#eef3ec; --beepitett:#dfe6dd; --vizszin:#bcd7e8;
+  --k-parkolo:#41b93c; --k-barnamezo:#285039; --k-viz:#2f7fb8; --k-hulladeklerako:#8a6d3b; --k-zajvedo_fal:#c88505;
+  --fej:"Exo 2",Montserrat,Arial,sans-serif; --torzs:Inter,"Segoe UI",Arial,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  color-scheme:dark;
+  --zold:#6ad165; --zold-szoveg:#8fdd7f; --erdo:#9fd9b4;
+  --szoveg:#eef5f0; --halvany:#9aa8a0; --vonal:#2f4a3b; --tint:#1c3528;
+  --hatter:#14261c; --felulet:#1a2e23; --terep:#101e17; --beepitett:#1d3327; --vizszin:#1b3b50;
+  --k-parkolo:#6ad165; --k-barnamezo:#9fd9b4; --k-viz:#5aa9d8; --k-hulladeklerako:#c09a5c; --k-zajvedo_fal:#e8a317;
+}}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --zold:#6ad165; --zold-szoveg:#8fdd7f; --erdo:#9fd9b4;
+  --szoveg:#eef5f0; --halvany:#9aa8a0; --vonal:#2f4a3b; --tint:#1c3528;
+  --hatter:#14261c; --felulet:#1a2e23; --terep:#101e17; --beepitett:#1d3327; --vizszin:#1b3b50;
+  --k-parkolo:#6ad165; --k-barnamezo:#9fd9b4; --k-viz:#5aa9d8; --k-hulladeklerako:#c09a5c; --k-zajvedo_fal:#e8a317;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--hatter);color:var(--szoveg);font-family:var(--torzs);font-size:14px;line-height:1.5}
+#burok{height:100%;display:grid;grid-template-rows:auto 1fr;max-height:100%}
+header{padding:12px 18px;border-bottom:3px solid var(--zold);display:flex;gap:16px;align-items:baseline;flex-wrap:wrap}
+h1{font-family:var(--fej);font-weight:700;font-size:19px;color:var(--erdo);margin:0;text-wrap:balance}
+header .alcim{color:var(--halvany);font-size:12.5px}
+main{display:grid;grid-template-columns:375px 1fr;min-height:0}
+#bal{border-right:1px solid var(--vonal);display:grid;grid-template-rows:auto auto 1fr;min-height:0;background:var(--felulet)}
+#szurok{padding:12px 14px;display:flex;flex-direction:column;gap:9px;border-bottom:1px solid var(--vonal)}
+.cimke{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--halvany);font-weight:600}
+.chipsor{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--vonal);background:var(--hatter);color:var(--szoveg);
+  border-radius:999px;padding:4px 11px;font-size:12.5px;font-family:inherit;cursor:pointer;transition:background .12s,border-color .12s}
+.chip:hover{border-color:var(--zold)}
+.chip:focus-visible{outline:2px solid var(--zold);outline-offset:2px}
+.chip .pont{width:9px;height:9px;border-radius:50%;flex:none}
+.chip[aria-pressed="true"]{background:var(--tint);border-color:var(--zold);font-weight:600}
+.chip[aria-pressed="false"]{opacity:.5}
+.csuszka{display:flex;align-items:center;gap:10px}
+.csuszka input{flex:1;accent-color:var(--zold)}
+.csuszka output{font-variant-numeric:tabular-nums;font-weight:600;color:var(--zold-szoveg);min-width:2.6em;text-align:right}
+#osszeg{padding:9px 14px;border-bottom:1px solid var(--vonal);background:var(--tint);display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px}
+#osszeg b{font-family:var(--fej);color:var(--zold-szoveg);font-variant-numeric:tabular-nums}
+#lista{overflow-y:auto;min-height:0;padding:6px}
+.sor{display:grid;grid-template-columns:38px 1fr auto;gap:9px;align-items:center;width:100%;text-align:left;
+  background:none;border:1px solid transparent;border-radius:9px;padding:7px 9px;cursor:pointer;color:inherit;font:inherit}
+.sor:hover{background:var(--tint)}
+.sor:focus-visible{outline:2px solid var(--zold);outline-offset:-2px}
+.sor[aria-current="true"]{background:var(--tint);border-color:var(--zold)}
+.pontszam{font-family:var(--fej);font-weight:700;font-size:15px;text-align:center;font-variant-numeric:tabular-nums;
+  border-radius:7px;padding:3px 0;color:#fff}
+ .nev{display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.alsor{display:block;font-size:11.5px;color:var(--halvany);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kwp{display:flex;flex-direction:column;align-items:flex-end;line-height:1.2;font-variant-numeric:tabular-nums;font-size:12.5px;color:var(--zold-szoveg);font-weight:600;white-space:nowrap}
+#terkep{min-height:0;background:var(--terep)}
+.leaflet-container{background:var(--terep);font-family:var(--torzs)}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--felulet);color:var(--szoveg);box-shadow:0 2px 12px rgba(0,0,0,.22)}
+.leaflet-popup-content{margin:11px 13px;font-size:13px;line-height:1.5}
+.leaflet-popup-content h3{font-family:var(--fej);font-size:14px;margin:0 0 5px;color:var(--erdo)}
+.leaflet-popup-content dl{display:grid;grid-template-columns:auto auto;gap:2px 10px;margin:7px 0 0}
+.leaflet-popup-content dt{color:var(--halvany);font-size:12px}
+.leaflet-popup-content dd{margin:0;font-variant-numeric:tabular-nums;font-size:12px;text-align:right}
+.leaflet-popup-content a{color:var(--zold-szoveg);font-weight:600}
+.jelzo{display:inline-block;background:var(--tint);border:1px solid var(--vonal);border-radius:5px;padding:1px 6px;font-size:11px;margin:4px 4px 0 0}
+.jelzo.figy{border-color:#e8a317;color:#9a6a05}
+:root[data-theme="dark"] .jelzo.figy,:root:not([data-theme="light"]) .jelzo.figy{color:#e8a317}
+#jelmagyarazat{position:absolute;right:12px;bottom:22px;z-index:500;background:var(--felulet);border:1px solid var(--vonal);
+  border-radius:9px;padding:9px 12px;font-size:11.5px;color:var(--halvany);box-shadow:0 2px 10px rgba(0,0,0,.12);max-width:190px}
+#jelmagyarazat .s{display:flex;align-items:center;gap:7px;margin-top:3px}
+#jelmagyarazat i{width:15px;height:3px;background:currentColor;display:inline-block;flex:none}
+.terkepburok{position:relative;min-height:0;display:grid}
+@media (max-width:900px){
+  main{grid-template-columns:1fr;grid-template-rows:300px 1fr}
+  #bal{border-right:none;border-top:1px solid var(--vonal);order:2}
+  .terkepburok{order:1}
+  #jelmagyarazat{display:none}
+}
+</style>
+</head>
+<body>
+<div id="burok">
+<header>
+  <h1>PV-helyszínek Közép-Magyarországon</h1>
+  <span class="alcim">608 jelölt az OpenStreetMap adataiból · TecLin Kft. belső munkaanyag · minden teljesítményadat becslés</span>
+</header>
+<main>
+  <section id="bal">
+    <div id="szurok">
+      <div>
+        <div class="cimke" id="kat-cimke">Kategória</div>
+        <div class="chipsor" id="chipek" role="group" aria-labelledby="kat-cimke"></div>
+      </div>
+      <div>
+        <div class="cimke"><label for="minp">Legalább ennyi pont</label></div>
+        <div class="csuszka">
+          <input type="range" id="minp" min="0" max="95" step="5" value="60"/>
+          <output for="minp" id="minp-ki">60</output>
+        </div>
+      </div>
+    </div>
+    <div id="osszeg"></div>
+    <div id="lista" role="list" aria-label="Helyszínek pontszám szerint"></div>
+  </section>
+  <div class="terkepburok">
+    <div id="terkep"></div>
+    <div id="jelmagyarazat">
+      <strong style="color:var(--szoveg)">Háttér</strong>
+      <div class="s" style="color:var(--halvany)"><i></i> főút</div>
+      <div class="s" style="color:var(--halvany)"><i style="height:0;border-top:3px dashed currentColor;background:none"></i> vasút</div>
+      <div class="s"><i style="height:11px;width:11px;border-radius:3px;background:var(--beepitett)"></i> beépített terület</div>
+      <div class="s"><i style="height:11px;width:11px;border-radius:3px;background:var(--vizszin)"></i> víz</div>
+      <div style="margin-top:7px;line-height:1.35">Nincs műholdkép: minden helyszínnél külön link nyitja meg.</div>
+    </div>
+  </div>
+</main>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const KAT={parkolo:"Parkoló (carport)",barnamezo:"Barnamezős terület",viz:"Állóvíz (úszó PV)",
+           hulladeklerako:"Rekultivált lerakó",zajvedo_fal:"Zajvédő fal"};
+const SZIN=k=>getComputedStyle(document.documentElement).getPropertyValue("--k-"+k).trim();
+const sz=n=>n==null?"–":n.toLocaleString("hu-HU");
+const aktiv=new Set(Object.keys(KAT));
+let minPont=60, adat=[], kijelolt=null, terkep, jelolok=new Map(), alakzatok=new Map();
+
+function jelzok(p){
+  const j=[];
+  if(p.bt)j.push(["bányató",0]);
+  if(p.rk)j.push(["strand vagy horgásztó",1]);
+  if(p.ap)j.push(["autópálya-pihenő",0]);
+  if(p.vd>5)j.push(["védett terület "+p.vd.toLocaleString("hu-HU")+"%",1]);
+  if(p.lo>35)j.push(["lakóövezetbe ékelt",1]);
+  if(p.hz==="private"||p.hz==="customers")j.push(["zárt terület",0]);
+  return j;
+}
+function muhold(p){return `https://www.google.com/maps/@${p.la},${p.ln},400m/data=!3m1!1e3`;}
+
+function chipekRajz(){
+  const h=document.getElementById("chipek");
+  h.innerHTML="";
+  for(const[k,nev]of Object.entries(KAT)){
+    const b=document.createElement("button");
+    b.type="button";b.className="chip";b.setAttribute("aria-pressed",aktiv.has(k));
+    b.innerHTML=`<span class="pont" style="background:${SZIN(k)}"></span>${nev}`;
+    b.onclick=()=>{aktiv.has(k)?aktiv.delete(k):aktiv.add(k);b.setAttribute("aria-pressed",aktiv.has(k));frissit();};
+    h.appendChild(b);
+  }
+}
+const szurt=()=>adat.filter(f=>aktiv.has(f.properties.t)&&f.properties.p>=minPont);
+
+function frissit(){
+  const lista=szurt();
+  const kwp=lista.reduce((s,f)=>s+f.properties.kwp,0);
+  document.getElementById("osszeg").innerHTML=
+    `<span><b>${sz(lista.length)}</b> helyszín</span><span><b>${(kwp/1000).toLocaleString("hu-HU",{maximumFractionDigits:0})}</b> MWp becsült</span>`;
+  const h=document.getElementById("lista");h.innerHTML="";
+  for(const f of lista){
+    const p=f.properties,b=document.createElement("button");
+    b.type="button";b.className="sor";b.setAttribute("role","listitem");
+    b.setAttribute("aria-current",kijelolt===p.id);
+    const meret=p.hm!=null?sz(p.hm)+" m hosszú":sz(Math.round(p.m2/100)/100)+" ha";
+    b.innerHTML=`<span class="pontszam" style="background:${SZIN(p.t)}">${p.p.toLocaleString("hu-HU")}</span>
+      <span style="min-width:0"><span class="nev">${p.n||"névtelen "+KAT[p.t].toLowerCase()}</span>
+      <span class="alsor">${KAT[p.t]} · ${meret}${p.hv!=null?" · "+sz(p.hv)+" m alállomás":""}</span></span>
+      <span class="kwp">${sz(p.kwp)}<span style="font-weight:400;color:var(--halvany);font-size:11px">kWp</span></span>`;
+    b.onclick=()=>valaszt(p.id,true);
+    h.appendChild(b);
+  }
+  for(const[id,l]of alakzatok){
+    const be=lista.some(f=>f.properties.id===id);
+    l.forEach(x=>x.setStyle({opacity:be?1:0,fillOpacity:be?(x.options.fillOpacity>0?.35:0):0}));
+  }
+  for(const[id,m]of jelolok){
+    const be=lista.some(f=>f.properties.id===id);
+    m.setStyle({opacity:be?1:0,fillOpacity:be?.85:0});
+  }
+}
+
+function valaszt(id,zoom){
+  kijelolt=id;
+  const f=adat.find(x=>x.properties.id===id),p=f.properties;
+  document.querySelectorAll(".sor").forEach(s=>s.setAttribute("aria-current","false"));
+  if(zoom)terkep.flyTo([p.la,p.ln],Math.max(terkep.getZoom(),15),{duration:.6});
+  const j=jelzok(p).map(([t,f2])=>`<span class="jelzo${f2?" figy":""}">${t}</span>`).join("");
+  const sorok=[["Becsült teljesítmény",sz(p.kwp)+" kWp"],["Becsült termelés",sz(p.mwh)+" MWh/év"],
+    p.m2!=null?["Terület",sz(Math.round(p.m2/100)/100)+" ha"]:["Hossz",sz(p.hm)+" m"],
+    ["Legközelebbi ≥100 kV",p.hv!=null?sz(p.hv)+" m":"–"],["Legközelebbi alállomás",p.al!=null?sz(p.al)+" m":"–"],
+    ["Fogyasztó 300 m-en belül",sz(p.fo)+" m²"]];
+  jelolok.get(id).bindPopup(
+    `<h3>${p.n||"Névtelen "+KAT[p.t].toLowerCase()}</h3>
+     <div style="color:var(--halvany);font-size:12px">${KAT[p.t]} · <b style="color:${SZIN(p.t)}">${p.p.toLocaleString("hu-HU")} pont</b></div>
+     <dl>${sorok.map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl>
+     ${j?`<div>${j}</div>`:""}
+     <div style="margin-top:8px"><a href="${muhold(p)}" target="_blank" rel="noopener">Műholdkép megnyitása ↗</a></div>`,
+    {maxWidth:280}).openPopup();
+}
+
+(async()=>{
+  terkep=L.map("terkep",{zoomControl:true,attributionControl:false}).setView([47.5,19.1],10);
+  const [hatter,helyek]=await Promise.all([
+    fetch("data/hatter.geojson").then(r=>r.json()),
+    fetch("data/helyszinek.geojson").then(r=>r.json())]);
+  const st=getComputedStyle(document.documentElement);
+  const stilus={varos:{color:"transparent",fillColor:st.getPropertyValue("--beepitett"),fillOpacity:1,weight:0},
+    viz:{color:"transparent",fillColor:st.getPropertyValue("--vizszin"),fillOpacity:1,weight:0},
+    ut:{color:st.getPropertyValue("--halvany"),weight:1.1,opacity:.55},
+    vasut:{color:st.getPropertyValue("--halvany"),weight:1,opacity:.5,dashArray:"5 5"}};
+  for(const k of["varos","viz","ut","vasut"]){
+    const f=hatter.features.find(x=>x.properties.k===k);
+    if(f)L.geoJSON(f,{style:stilus[k],interactive:false}).addTo(terkep);
+  }
+  adat=helyek.features;
+  adat.forEach((f,i)=>f.properties.id=i);
+  for(const f of adat){
+    const p=f.properties,c=SZIN(p.t);
+    const l=L.geoJSON(f,{style:{color:c,weight:2,fillColor:c,fillOpacity:.35},
+      onEachFeature:(_,lay)=>lay.on("click",()=>valaszt(p.id,false))});
+    l.addTo(terkep);alakzatok.set(p.id,l.getLayers());
+    const m=L.circleMarker([p.la,p.ln],{radius:3+p.p/22,color:c,fillColor:c,fillOpacity:.85,weight:1.5});
+    m.on("click",()=>valaszt(p.id,false));m.addTo(terkep);jelolok.set(p.id,m);
+  }
+  terkep.fitBounds(L.geoJSON(helyek).getBounds(),{padding:[20,20]});
+  chipekRajz();frissit();
+  const mp=document.getElementById("minp");
+  mp.addEventListener("input",()=>{minPont=+mp.value;document.getElementById("minp-ki").value=mp.value;frissit();});
+  addEventListener("claude:export",e=>e.detail.setRows("#lista",szurt().map(f=>{
+    const p=f.properties;
+    return {"Pontszám":p.p,"Kategória":KAT[p.t],"Név":p.n,"Becsült kWp":p.kwp,"Becsült MWh/év":p.mwh,
+      "Terület (m²)":p.m2??"","Hossz (m)":p.hm??"","≥100 kV alállomás (m)":p.hv??"","Alállomás (m)":p.al??"",
+      "Fogyasztó 300 m (m²)":p.fo,"Jelzők":jelzok(p).map(x=>x[0]).join(", "),
+      "Szélesség":p.la,"Hosszúság":p.ln,"Műholdkép":muhold(p)};
+  })));
+})();
+</script>
+</body>
+</html>
