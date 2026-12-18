@@ -4,6 +4,7 @@ from __future__ import annotations
 from datetime import date
 
 import folium
+from folium.plugins import MarkerCluster
 import pandas as pd
 
 ERDO, ZOLD, LIME, TAVASZ = "#285039", "#41b93c", "#81cc29", "#a7e66e"
@@ -248,6 +249,8 @@ def terkep(df, alall, path, top_n):
         if r.empty:
             continue
         fg = folium.FeatureGroup(name=f"{nev} – top {len(r)}")
+        cl = MarkerCluster(options=dict(maxClusterRadius=45, disableClusteringAtZoom=14,
+                                        spiderfyOnMaxZoom=False)).add_to(fg)
         for i, (_, x) in enumerate(r.iterrows(), 1):
             popup = (f"<b>#{i} {nev}</b><br>{x.nev or '(névtelen)'}<br>Pontszám: <b>{x.pontszam:.1f}</b><br>"
                      f"Becsült: {x.becsult_kwp:,.0f} kWp".replace(",", " ") +
@@ -257,7 +260,7 @@ def terkep(df, alall, path, top_n):
             folium.GeoJson(x.geometry.__geo_interface__,
                            style_function=lambda _, c=KAT_SZIN[kat]: dict(color=c, weight=3, fillOpacity=0.35)).add_to(fg)
             folium.CircleMarker([x.lat, x.lon], radius=4 + x.pontszam / 15, color=KAT_SZIN[kat], fill=True,
-                                fill_opacity=0.9, popup=folium.Popup(popup, max_width=280)).add_to(fg)
+                                fill_opacity=0.9, popup=folium.Popup(popup, max_width=280)).add_to(cl)
         fg.add_to(m)
     hv = alall[alall.kv >= 100]
     if not hv.empty:
@@ -267,4 +270,5 @@ def terkep(df, alall, path, top_n):
                                 popup=f"{a.nev or 'alállomás'} – {a.kv:.0f} kV").add_to(fg)
         fg.add_to(m)
     folium.LayerControl(collapsed=False).add_to(m)
+    m.fit_bounds([[d.lat.min(), d.lon.min()], [d.lat.max(), d.lon.max()]])
     m.save(str(path))
