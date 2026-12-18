@@ -4,7 +4,7 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <title>PV-helyszínek Közép-Magyarországon</title>
-<meta name="claude:search" content="Interaktív térkép és rangsorolt lista 608 napelemre alkalmas helyszínről Közép-Magyarországon: parkolók, bányatavak, hulladéklerakók, barnamezős területek és zajvédő falak. Kategóriára és pontszámra szűrhető, minden helyszínnél becsült teljesítmény, alállomás-távolság és műholdkép-link. Zöld-fehér, műszaki böngésző felület, bal oldalt listával, jobb oldalt vektoros térképpel."/>
+<meta name="claude:search" content="Interaktív ortofotós térkép és rangsorolt lista 608 napelemre alkalmas helyszínről Közép-Magyarországon: parkolók, bányatavak, hulladéklerakók, barnamezős területek és zajvédő falak. Kategóriára és pontszámra szűrhető, minden helyszínnél becsült teljesítmény, alállomás-távolság és műholdkép-link. Zöld-fehér, műszaki böngésző felület, bal oldalt listával, jobb oldalt vektoros térképpel."/>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
@@ -69,6 +69,8 @@ main{display:grid;grid-template-columns:375px 1fr;min-height:0}
 .kwp{display:flex;flex-direction:column;align-items:flex-end;line-height:1.2;font-variant-numeric:tabular-nums;font-size:12.5px;color:var(--zold-szoveg);font-weight:600;white-space:nowrap}
 #terkep{min-height:0;background:var(--terep)}
 .leaflet-container{background:var(--terep);font-family:var(--torzs)}
+.orto-csempe{filter:saturate(1.05)}
+.leaflet-pane>svg path{paint-order:stroke}
 .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--felulet);color:var(--szoveg);box-shadow:0 2px 12px rgba(0,0,0,.22)}
 .leaflet-popup-content{margin:11px 13px;font-size:13px;line-height:1.5}
 .leaflet-popup-content h3{font-family:var(--fej);font-size:14px;margin:0 0 5px;color:var(--erdo)}
@@ -84,6 +86,7 @@ main{display:grid;grid-template-columns:375px 1fr;min-height:0}
 #jelmagyarazat .s{display:flex;align-items:center;gap:7px;margin-top:3px}
 #jelmagyarazat i{width:15px;height:3px;background:currentColor;display:inline-block;flex:none}
 .terkepburok{position:relative;min-height:0;display:grid}
+#jelmagyarazat.rejt{display:none}
 @media (max-width:900px){
   main{grid-template-columns:1fr;grid-template-rows:300px 1fr}
   #bal{border-right:none;border-top:1px solid var(--vonal);order:2}
@@ -101,6 +104,13 @@ main{display:grid;grid-template-columns:375px 1fr;min-height:0}
 <main>
   <section id="bal">
     <div id="szurok">
+      <div>
+        <div class="cimke">Háttér</div>
+        <div class="chipsor" role="group" aria-label="Háttértérkép">
+          <button type="button" class="chip" id="b-orto" aria-pressed="false">Ortofotó</button>
+          <button type="button" class="chip" id="b-vektor" aria-pressed="true">Egyszerű</button>
+        </div>
+      </div>
       <div>
         <div class="cimke" id="kat-cimke">Kategória</div>
         <div class="chipsor" id="chipek" role="group" aria-labelledby="kat-cimke"></div>
@@ -184,11 +194,11 @@ function frissit(){
   }
   for(const[id,l]of alakzatok){
     const be=lista.some(f=>f.properties.id===id);
-    l.forEach(x=>x.setStyle({opacity:be?1:0,fillOpacity:be?(x.options.fillOpacity>0?.35:0):0}));
+    l.forEach(x=>x.setStyle({opacity:be?1:0,fillOpacity:be?(x.options.fillOpacity>0?.3:0):0}));
   }
   for(const[id,m]of jelolok){
     const be=lista.some(f=>f.properties.id===id);
-    m.setStyle({opacity:be?1:0,fillOpacity:be?.85:0});
+    m.setStyle({opacity:be?1:0,fillOpacity:be?.95:0});
   }
 }
 
@@ -196,7 +206,7 @@ function valaszt(id,zoom){
   kijelolt=id;
   const f=adat.find(x=>x.properties.id===id),p=f.properties;
   document.querySelectorAll(".sor").forEach(s=>s.setAttribute("aria-current","false"));
-  if(zoom)terkep.flyTo([p.la,p.ln],Math.max(terkep.getZoom(),15),{duration:.6});
+  if(zoom)terkep.flyTo([p.la,p.ln],Math.max(terkep.getZoom(),16),{duration:.6});
   const j=jelzok(p).map(([t,f2])=>`<span class="jelzo${f2?" figy":""}">${t}</span>`).join("");
   const sorok=[["Becsült teljesítmény",sz(p.kwp)+" kWp"],["Becsült termelés",sz(p.mwh)+" MWh/év"],
     p.m2!=null?["Terület",sz(Math.round(p.m2/100)/100)+" ha"]:["Hossz",sz(p.hm)+" m"],
@@ -214,25 +224,108 @@ function valaszt(id,zoom){
 (async()=>{
   terkep=L.map("terkep",{zoomControl:true,attributionControl:false}).setView([47.5,19.1],10);
   const [hatter,helyek]=await Promise.all([
-    fetch("data/hatter.geojson").then(r=>r.json()),
-    fetch("data/helyszinek.geojson").then(r=>r.json())]);
+    fetch("data/hatter.json").then(r=>r.json()),
+    fetch("data/helyszinek.json").then(r=>r.json())]);
   const st=getComputedStyle(document.documentElement);
   const stilus={varos:{color:"transparent",fillColor:st.getPropertyValue("--beepitett"),fillOpacity:1,weight:0},
     viz:{color:"transparent",fillColor:st.getPropertyValue("--vizszin"),fillOpacity:1,weight:0},
     ut:{color:st.getPropertyValue("--halvany"),weight:1.1,opacity:.55},
     vasut:{color:st.getPropertyValue("--halvany"),weight:1,opacity:.5,dashArray:"5 5"}};
+  const vektorReteg=L.layerGroup();
   for(const k of["varos","viz","ut","vasut"]){
     const f=hatter.features.find(x=>x.properties.k===k);
-    if(f)L.geoJSON(f,{style:stilus[k],interactive:false}).addTo(terkep);
+    if(f)L.geoJSON(f,{style:stilus[k],interactive:false}).addTo(vektorReteg);
   }
+  // Ortofotó a saját csomagfájlokból: a külső csempeszervert az oldal szabályai tiltják,
+  // ezért a csempék egy bináris fájlban utaznak, és blob: URL-ként kerülnek a térképre.
+  const csomagok=[];
+  const blobGyorsitotar=new Map();
+  function csempeUrl(z,x,y){
+    const kulcs=z+"/"+x+"/"+y;
+    if(blobGyorsitotar.has(kulcs))return blobGyorsitotar.get(kulcs);
+    for(const cs of csomagok){
+      const hely=cs.index[kulcs];
+      if(hely){
+        const u=URL.createObjectURL(new Blob([cs.buf.slice(hely[0],hely[0]+hely[1])],{type:"image/jpeg"}));
+        blobGyorsitotar.set(kulcs,u);return u;
+      }
+    }
+    return null;
+  }
+  // Ha egy csempe nincs meg a kért szinten, a legközelebbi meglévő felettes szint
+  // megfelelő negyedét nagyítjuk ki, így nem marad üres folt a térképen.
+  const CsomagReteg=L.TileLayer.extend({
+    createTile:function(coords,done){
+      const vaszon=document.createElement("canvas");
+      vaszon.width=vaszon.height=256;
+      let u=null,dz=0;
+      for(;dz<=8;dz++){
+        u=csempeUrl(coords.z-dz,coords.x>>dz,coords.y>>dz);
+        if(u)break;
+      }
+      if(!u){vaszon.style.visibility="hidden";setTimeout(()=>done(null,vaszon),0);return vaszon;}
+      const img=new Image();
+      img.onload=()=>{
+        const ctx=vaszon.getContext("2d");
+        ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
+        const n=1<<dz,m=256/n;
+        ctx.drawImage(img,(coords.x&(n-1))*m,(coords.y&(n-1))*m,m,m,0,0,256,256);
+        done(null,vaszon);
+      };
+      img.onerror=()=>{vaszon.style.visibility="hidden";done(null,vaszon);};
+      img.src=u;
+      return vaszon;
+    },
+    getTileUrl:function(){return "";}
+  });
+  const orto=new CsomagReteg("",{minZoom:9,maxNativeZoom:16,maxZoom:19,attribution:"Esri World Imagery",
+                                 className:"orto-csempe"});
+  const betoltve=new Set();
+  async function csomagBetolt(nev){
+    if(betoltve.has(nev))return;
+    betoltve.add(nev);
+    const [idx,buf]=await Promise.all([
+      fetch(`data/orto-${nev}.json`).then(r=>r.json()),
+      fetch(`data/orto-${nev}.jpg`).then(r=>r.arrayBuffer())]);
+    csomagok.unshift({index:idx,buf});
+    blobGyorsitotar.clear();
+    orto.redraw();
+  }
+  // A részletes szintek csak akkor töltődnek le, amikor tényleg odanagyít valaki.
+  function reszletHaKell(){
+    const z=terkep.getZoom();
+    if(z>=15)csomagBetolt("z15").catch(()=>{});
+    if(z>=16)csomagBetolt("z16").catch(()=>{});
+  }
+  function vektorra(kenyszer){
+    terkep.removeLayer(orto);vektorReteg.addTo(terkep);
+    document.getElementById("b-orto").setAttribute("aria-pressed","false");
+    document.getElementById("b-vektor").setAttribute("aria-pressed","true");
+    document.getElementById("jelmagyarazat").classList.remove("rejt");
+    if(kenyszer){const b=document.getElementById("b-orto");b.disabled=true;b.title="Az ortofotó nem töltődött be";}
+  }
+  function ortora(){
+    terkep.removeLayer(vektorReteg);orto.addTo(terkep);
+    document.getElementById("b-orto").setAttribute("aria-pressed","true");
+    document.getElementById("b-vektor").setAttribute("aria-pressed","false");
+  }
+  vektorReteg.addTo(terkep);   // mindig alul, hogy a csomagon kívül is legyen tájékozódási pont
+  document.getElementById("b-orto").onclick=()=>ortora();
+  document.getElementById("b-vektor").onclick=()=>vektorra(false);
+  terkep.on("zoomend",reszletHaKell);
+  csomagBetolt("alap").then(()=>{
+    ortora();
+    document.getElementById("jelmagyarazat").classList.add("rejt");
+    reszletHaKell();
+  }).catch(()=>vektorra(true));
   adat=helyek.features;
   adat.forEach((f,i)=>f.properties.id=i);
   for(const f of adat){
     const p=f.properties,c=SZIN(p.t);
-    const l=L.geoJSON(f,{style:{color:c,weight:2,fillColor:c,fillOpacity:.35},
+    const l=L.geoJSON(f,{style:{color:"#ffffff",weight:2.5,fillColor:c,fillOpacity:.3},
       onEachFeature:(_,lay)=>lay.on("click",()=>valaszt(p.id,false))});
     l.addTo(terkep);alakzatok.set(p.id,l.getLayers());
-    const m=L.circleMarker([p.la,p.ln],{radius:3+p.p/22,color:c,fillColor:c,fillOpacity:.85,weight:1.5});
+    const m=L.circleMarker([p.la,p.ln],{radius:3+p.p/22,color:"#ffffff",fillColor:c,fillOpacity:.95,weight:1.8});
     m.on("click",()=>valaszt(p.id,false));m.addTo(terkep);jelolok.set(p.id,m);
   }
   terkep.fitBounds(L.geoJSON(helyek).getBounds(),{padding:[20,20]});
